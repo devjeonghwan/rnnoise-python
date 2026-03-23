@@ -1,0 +1,45 @@
+[build-system]
+requires = [
+    "scikit-build-core>=0.11",
+]
+build-backend = "scikit_build_core.build"
+
+[project]
+name = "rnnoise-python"
+version = "0.1.0"
+description = "Python bindings for RNNoise"
+readme = "README.md"
+requires-python = ">=3.8"
+license = { text = "Apache-2.0" }
+authors = [
+    { name = "devjeonghwan" },
+]
+classifiers = [
+    "License :: OSI Approved :: Apache Software License",
+    "Operating System :: Microsoft :: Windows",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: C",
+    "Topic :: Multimedia :: Sound/Audio :: Sound Synthesis",
+]
+
+[tool.scikit-build]
+wheel.packages = ["src/rnnoise_python"]
+wheel.py-api = "py3"
+build-dir = "build/{wheel_tag}"
+
+[tool.cibuildwheel]
+build-verbosity = 1
+test-command = "python {project}/tools/installed_wheel_smoke_test.py"
+
+[tool.scikit-build.sdist]
+include = [
+    "CMakeLists.txt",
+    "LICENSE",
+    "README.md",
+    "src/rnnoise_python/**",
+    "tools/installed_wheel_smoke_test.py",
+    "tools/prepare_rnnoise_source_tree.py",
+    "third_party/rnnoise/**",
+]
