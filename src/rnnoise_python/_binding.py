@@ -52,18 +52,18 @@ class NativeBindings:
         return int(self._library.rnnoise_python_get_sample_rate())
 
     def process_float_frame(
-            self,
-            state_pointer: ctypes.c_void_p,
-            input_pointer: ctypes.POINTER(ctypes.c_float),
-            output_pointer: ctypes.POINTER(ctypes.c_float),
+        self,
+        state_pointer: ctypes.c_void_p,
+        input_pointer: ctypes.POINTER(ctypes.c_float),
+        output_pointer: ctypes.POINTER(ctypes.c_float),
     ) -> float:
         return float(self._library.rnnoise_python_process_frame_float(state_pointer, input_pointer, output_pointer))
 
     def process_int16_frame(
-            self,
-            state_pointer: ctypes.c_void_p,
-            input_pointer: ctypes.POINTER(ctypes.c_int16),
-            output_pointer: ctypes.POINTER(ctypes.c_int16),
+        self,
+        state_pointer: ctypes.c_void_p,
+        input_pointer: ctypes.POINTER(ctypes.c_int16),
+        output_pointer: ctypes.POINTER(ctypes.c_int16),
     ) -> float:
         return float(self._library.rnnoise_python_process_frame_int16(state_pointer, input_pointer, output_pointer))
 

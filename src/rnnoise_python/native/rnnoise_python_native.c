@@ -1,5 +1,4 @@
 #include <stdint.h>
-#include <string.h>
 
 #include "denoise.h"
 #include "rnnoise.h"
@@ -11,6 +10,17 @@
 #endif
 
 #define RNNOISE_PYTHON_SAMPLE_RATE 48000
+#define RNNOISE_PYTHON_PCM_SCALE 32768.0f
+
+static float rnnoise_python_clip_normalized_float(float sample_value) {
+    if (sample_value > 1.0f) {
+        return 1.0f;
+    }
+    if (sample_value < -1.0f) {
+        return -1.0f;
+    }
+    return sample_value;
+}
 
 static int16_t rnnoise_python_clip_float_to_int16(float sample_value) {
     if (sample_value > 32767.0f) {
@@ -48,7 +58,24 @@ RNNOISE_PYTHON_EXPORT float rnnoise_python_process_frame_float(
     const float *input_frame,
     float *output_frame
 ) {
-    return rnnoise_process_frame(denoise_state, output_frame, input_frame);
+    float input_frame_buffer[FRAME_SIZE];
+    float output_frame_buffer[FRAME_SIZE];
+    int sample_index;
+    float speech_probability;
+
+    for (sample_index = 0; sample_index < FRAME_SIZE; ++sample_index) {
+        input_frame_buffer[sample_index] =
+            rnnoise_python_clip_normalized_float(input_frame[sample_index]) * RNNOISE_PYTHON_PCM_SCALE;
+    }
+
+    speech_probability = rnnoise_process_frame(denoise_state, output_frame_buffer, input_frame_buffer);
+
+    for (sample_index = 0; sample_index < FRAME_SIZE; ++sample_index) {
+        output_frame[sample_index] =
+            rnnoise_python_clip_normalized_float(output_frame_buffer[sample_index] / RNNOISE_PYTHON_PCM_SCALE);
+    }
+
+    return speech_probability;
 }
 
 RNNOISE_PYTHON_EXPORT float rnnoise_python_process_frame_int16(

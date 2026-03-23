@@ -41,26 +41,17 @@ class RnnoiseDenoiser:
         self._closed = False
 
     def process_frame(self, input_frame: Any) -> ProcessedFrame:
-        self._ensure_open()
         input_view = self._get_memory_view(input_frame)
         format_code = self._get_supported_format_code(input_view)
-        output_frame = self._allocate_output_frame(input_frame, format_code)
-        output_view = memoryview(output_frame)
+        if format_code == "h":
+            return self.process_int16_frame(input_frame)
+        return self.process_float32_frame(input_frame)
 
-        if format_code in _INT16_FORMAT_CODES:
-            speech_probability = native_bindings.process_int16_frame(
-                self._state_pointer,
-                self._get_int16_pointer(input_view),
-                self._get_int16_pointer(output_view),
-            )
-        else:
-            speech_probability = native_bindings.process_float_frame(
-                self._state_pointer,
-                self._get_float_pointer(input_view),
-                self._get_float_pointer(output_view),
-            )
+    def process_int16_frame(self, input_frame: Any) -> ProcessedFrame:
+        return self._process_frame_with_format_code(input_frame, "h")
 
-        return ProcessedFrame(samples=output_frame, speech_probability=speech_probability)
+    def process_float32_frame(self, input_frame: Any) -> ProcessedFrame:
+        return self._process_frame_with_format_code(input_frame, "f")
 
     def process_frames(self, input_frames: Iterable[Any]) -> Iterator[ProcessedFrame]:
         for input_frame in input_frames:
@@ -82,35 +73,77 @@ class RnnoiseDenoiser:
         if self._closed:
             raise RuntimeError("The RNNoise denoiser has already been closed")
 
+    def _process_frame_with_format_code(self, input_frame: Any, format_code: str) -> ProcessedFrame:
+        self._ensure_open()
+        prepared_input_frame, input_view = self._prepare_input_frame(input_frame, format_code)
+        output_frame = self._allocate_output_frame(prepared_input_frame, format_code)
+        output_view = memoryview(output_frame)
+
+        if format_code == "h":
+            speech_probability = native_bindings.process_int16_frame(
+                self._state_pointer,
+                self._get_int16_pointer(input_view),
+                self._get_int16_pointer(output_view),
+            )
+        else:
+            speech_probability = native_bindings.process_float_frame(
+                self._state_pointer,
+                self._get_float_pointer(input_view),
+                self._get_float_pointer(output_view),
+            )
+
+        return ProcessedFrame(samples=output_frame, speech_probability=speech_probability)
+
+    def _prepare_input_frame(self, input_frame: Any, required_format_code: str) -> tuple[Any, memoryview]:
+        input_view = self._get_memory_view(input_frame)
+        self._get_supported_format_code(input_view, required_format_code)
+
+        if input_view.c_contiguous and not input_view.readonly:
+            return input_frame, input_view
+
+        copied_input_frame = self._copy_input_frame(input_frame, input_view, required_format_code)
+        return copied_input_frame, memoryview(copied_input_frame)
+
     def _get_memory_view(self, input_frame: Any) -> memoryview:
         try:
             input_view = memoryview(input_frame)
         except TypeError as error:
             raise TypeError(
-                "input_frame must expose a one-dimensional writable buffer such as array.array or numpy.ndarray"
+                "input_frame must expose a one-dimensional buffer such as array.array or numpy.ndarray"
             ) from error
 
         if input_view.ndim != 1:
             raise ValueError("input_frame must be one-dimensional")
-        if not input_view.c_contiguous:
-            raise ValueError("input_frame must be C-contiguous")
-        if input_view.readonly:
-            raise TypeError("input_frame must be writable")
         if len(input_view) != FRAME_SIZE:
             raise ValueError(f"input_frame must contain exactly {FRAME_SIZE} samples")
         return input_view
 
-    def _get_supported_format_code(self, input_view: memoryview) -> str:
+    def _get_supported_format_code(self, input_view: memoryview, required_format_code: str | None = None) -> str:
         format_code = input_view.format.lstrip("@=<>!")
         if input_view.itemsize == 2 and format_code in _INT16_FORMAT_CODES:
-            return "h"
-        if input_view.itemsize == 4 and format_code in _FLOAT32_FORMAT_CODES:
-            return "f"
-        raise TypeError("input_frame must contain int16 or float32 samples")
+            detected_format_code = "h"
+        elif input_view.itemsize == 4 and format_code in _FLOAT32_FORMAT_CODES:
+            detected_format_code = "f"
+        else:
+            raise TypeError("input_frame must contain int16 or float32 samples")
+
+        if required_format_code is not None and detected_format_code != required_format_code:
+            expected_type_name = "int16" if required_format_code == "h" else "float32"
+            raise TypeError(f"input_frame must contain {expected_type_name} samples")
+
+        return detected_format_code
+
+    def _copy_input_frame(self, input_frame: Any, input_view: memoryview, format_code: str) -> Any:
+        if numpy is not None and isinstance(input_frame, numpy.ndarray):
+            return numpy.ascontiguousarray(input_frame)
+
+        if format_code == "h":
+            return array.array("h", input_view.tolist())
+        return array.array("f", input_view.tolist())
 
     def _allocate_output_frame(self, input_frame: Any, format_code: str) -> Any:
         if numpy is not None and isinstance(input_frame, numpy.ndarray):
-            return numpy.empty_like(input_frame)
+            return numpy.empty(input_frame.shape, dtype=input_frame.dtype)
         if format_code == "h":
             return array.array("h", [0]) * FRAME_SIZE
         return array.array("f", [0.0]) * FRAME_SIZE

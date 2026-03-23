@@ -14,6 +14,7 @@ license = { text = "Apache-2.0" }
 authors = [
     { name = "devjeonghwan" },
 ]
+optional-dependencies = { test = ["numpy>=1.24", "pytest>=8.0"] }
 classifiers = [
     "License :: OSI Approved :: Apache Software License",
     "Operating System :: Microsoft :: Windows",
@@ -32,6 +33,9 @@ build-dir = "build/{wheel_tag}"
 [tool.cibuildwheel]
 build-verbosity = 1
 test-command = "python {project}/tools/installed_wheel_smoke_test.py"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
 
 [tool.scikit-build.sdist]
 include = [
